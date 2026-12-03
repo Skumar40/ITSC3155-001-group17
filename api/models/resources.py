@@ -11,4 +11,6 @@ class Resource(Base):
     item = Column(String(100), unique=True, nullable=False)
     amount = Column(Integer, index=True, nullable=False, server_default='0.0')
 
+    unit = Column(String(30), nullable=False, server_default="each")
+
     recipes = relationship("Recipe", back_populates="resource")

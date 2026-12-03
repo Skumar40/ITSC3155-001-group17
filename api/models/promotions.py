@@ -1,4 +1,4 @@
-from sqlalchemy import CheckConstraint, Column, Integer, Numeric, String
+from sqlalchemy import CheckConstraint, Column, Date, Integer, Numeric, String
 from sqlalchemy.orm import relationship
 
 from ..dependencies.database import Base
@@ -17,5 +17,7 @@ class Promotion(Base):
     code = Column(String(50), unique=True, nullable=False)
     discount_percent = Column(Numeric(5, 2), nullable=False)
     description = Column(String(300))
+
+    expiration_date = Column(Date)
 
     orders = relationship("Order", back_populates="promotion")

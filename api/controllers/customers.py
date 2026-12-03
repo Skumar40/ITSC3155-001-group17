@@ -8,6 +8,8 @@ def create(db: Session, request):
     new_item = model.Customer(
         name=request.name,
         email=request.email,
+        phone=getattr(request, "phone", None),
+        address=getattr(request, "address", None),
     )
 
     try:
@@ -55,28 +57,8 @@ def read_one(db: Session, item_id: int):
 
 
 def update(db: Session, item_id: int, request):
-    try:
-        item = db.query(model.Customer).filter(
-            model.Customer.id == item_id
-        )
-
-        if not item.first():
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Customer not found."
-            )
-
-        update_data = request.model_dump(exclude_unset=True)
-        item.update(update_data, synchronize_session=False)
-        db.commit()
-
-        return item.first()
-    except SQLAlchemyError:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Could not update customer."
-        )
+    from . import crud
+    return crud.update(db, model.Customer, item_id, request)
 
 
 def delete(db: Session, item_id: int):

@@ -11,6 +11,11 @@ router = APIRouter(
 )
 
 
+@router.post("/guest", response_model=schema.Customer, status_code=201)
+def create_guest(request: schema.GuestCreate, db: Session = Depends(get_db)):
+    return controller.create(db=db, request=request)
+
+
 @router.post("/", response_model=schema.Customer, status_code=201)
 def create(request: schema.CustomerCreate, db: Session = Depends(get_db)):
     return controller.create(db=db, request=request)

@@ -1,6 +1,5 @@
-from sqlalchemy import Column, ForeignKey, Integer, String, DATETIME
+from sqlalchemy import Column, ForeignKey, Integer, String, DATETIME, Numeric, func
 from sqlalchemy.orm import relationship
-from datetime import datetime
 from ..dependencies.database import Base
 
 
@@ -15,8 +14,13 @@ class Order(Base):
     promotion_id = Column(
         Integer, ForeignKey("promotions.id", name="fk_orders_promotion"), index=True
     )
-    order_date = Column(DATETIME, nullable=False, server_default=str(datetime.now()))
+    order_date = Column(DATETIME, nullable=False, server_default=func.now())
     description = Column(String(300))
+
+    tracking_number = Column(String(36), unique=True, nullable=False)
+    status = Column(String(20), nullable=False, server_default="pending")
+    order_type = Column(String(20), nullable=False, server_default="takeout")
+    total_price = Column(Numeric(10, 2), nullable=False, server_default="0")
 
     customer = relationship("Customer", back_populates="orders")
     promotion = relationship("Promotion", back_populates="orders")

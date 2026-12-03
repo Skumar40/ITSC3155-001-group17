@@ -1,69 +1,62 @@
-from sqlalchemy.orm import Session
-from fastapi import HTTPException, status, Response, Depends
-from ..models import order_details as model
-from sqlalchemy.exc import SQLAlchemyError
+from fastapi import HTTPException, Response
+
+from . import crud
+from .orders import recalculate
+from ..models.order_details import OrderDetail
+from ..models.orders import Order
+from ..models.sandwiches import Sandwich
 
 
-def create(db: Session, request):
-    new_item = model.OrderDetail(
-        order_id=request.order_id,
-        sandwich_id=request.sandwich_id,
-        amount=request.amount
+def lock_order(db, order_id):
+    order = db.query(Order).filter(Order.id == order_id).with_for_update().first()
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found.")
+    return order
+
+
+def create(db, request):
+    order = lock_order(db, request.order_id)
+    sandwich = crud.read_one(db, Sandwich, request.sandwich_id)
+    detail = OrderDetail(
+        order=order, sandwich_id=sandwich.id, amount=request.amount, unit_price=sandwich.price,
     )
-
-    try:
-        db.add(new_item)
-        db.commit()
-        db.refresh(new_item)
-    except SQLAlchemyError as e:
-        error = str(e.__dict__['orig'])
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
-
-    return new_item
+    recalculate(order)
+    return crud.save(db, detail)
 
 
-def read_all(db: Session):
-    try:
-        result = db.query(model.OrderDetail).all()
-    except SQLAlchemyError as e:
-        error = str(e.__dict__['orig'])
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
-    return result
+def read_all(db):
+    return crud.read_all(db, OrderDetail)
 
 
-def read_one(db: Session, item_id):
-    try:
-        item = db.query(model.OrderDetail).filter(model.OrderDetail.id == item_id).first()
-        if not item:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Id not found!")
-    except SQLAlchemyError as e:
-        error = str(e.__dict__['orig'])
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
-    return item
+def read_one(db, item_id):
+    return crud.read_one(db, OrderDetail, item_id)
 
 
-def update(db: Session, item_id, request):
-    try:
-        item = db.query(model.OrderDetail).filter(model.OrderDetail.id == item_id)
-        if not item.first():
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Id not found!")
-        update_data = request.dict(exclude_unset=True)
-        item.update(update_data, synchronize_session=False)
-        db.commit()
-    except SQLAlchemyError as e:
-        error = str(e.__dict__['orig'])
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
-    return item.first()
+def update(db, item_id, request):
+    detail = crud.read_one(db, OrderDetail, item_id)
+    data = request.model_dump(exclude_unset=True)
+    if any(value is None for value in data.values()):
+        raise HTTPException(status_code=422, detail="Order item fields cannot be null.")
+    # Lock both orders in a consistent order when moving an item.
+    order_ids = sorted({detail.order_id, data.get("order_id", detail.order_id)})
+    orders = [lock_order(db, order_id) for order_id in order_ids]
+    old_order = detail.order
+    if "sandwich_id" in data and data["sandwich_id"] != detail.sandwich_id:
+        detail.unit_price = crud.read_one(db, Sandwich, data["sandwich_id"]).price
+    for name, value in data.items():
+        setattr(detail, name, value)
+    if "order_id" in data and detail.order_id != old_order.id:
+        detail.order = next(order for order in orders if order.id == detail.order_id)
+    for order in orders:
+        recalculate(order)
+    return crud.save(db, detail)
 
 
-def delete(db: Session, item_id):
-    try:
-        item = db.query(model.OrderDetail).filter(model.OrderDetail.id == item_id)
-        if not item.first():
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Id not found!")
-        item.delete(synchronize_session=False)
-        db.commit()
-    except SQLAlchemyError as e:
-        error = str(e.__dict__['orig'])
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+def delete(db, item_id):
+    detail = crud.read_one(db, OrderDetail, item_id)
+    order = lock_order(db, detail.order_id)
+    order.order_details.remove(detail)
+    db.delete(detail)
+    recalculate(order)
+    crud.save(db, order)
+    return Response(status_code=204)

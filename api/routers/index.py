@@ -1,7 +1,12 @@
-from . import orders, order_details, customers
+from . import (
+    analytics, customers, order_details, orders, payments, promotions,
+    recipes, resources, reviews, sandwiches,
+)
 
 
 def load_routes(app):
-    app.include_router(orders.router)
-    app.include_router(order_details.router)
-    app.include_router(customers.router)
+    for module in (
+        customers, sandwiches, resources, recipes, orders, order_details,
+        payments, promotions, reviews, analytics,
+    ):
+        app.include_router(module.router)

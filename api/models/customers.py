@@ -9,7 +9,9 @@ class Customer(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String(100), nullable=False)
-    email = Column(String(254), unique=True, nullable=False)
+    email = Column(String(254), unique=True)
+    phone = Column(String(30))
+    address = Column(String(300))
 
     orders = relationship("Order", back_populates="customer")
     reviews = relationship("Review", back_populates="customer")

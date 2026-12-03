@@ -16,8 +16,13 @@ def create(request: schema.OrderCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/", response_model=list[schema.Order])
-def read_all(db: Session = Depends(get_db)):
-    return controller.read_all(db)
+def read_all(status: schema.OrderStatus | None = None, db: Session = Depends(get_db)):
+    return controller.read_all(db, status)
+
+
+@router.get("/track/{tracking_number}", response_model=schema.Order)
+def track(tracking_number: str, db: Session = Depends(get_db)):
+    return controller.track(db, tracking_number)
 
 
 @router.get("/{item_id}", response_model=schema.Order)
